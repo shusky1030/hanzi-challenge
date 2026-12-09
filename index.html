@@ -168,6 +168,7 @@ body:before{content:"";position:fixed;inset:0;pointer-events:none;z-index:-1;bac
 @media (max-width:900px){.rd-side{width:100%;position:static;flex-direction:row;flex-wrap:wrap;justify-content:center}.rd-big{width:200px}}
 .rd-player{width:260px;height:146px;border-radius:16px;overflow:hidden;border:3px solid var(--line);background:#000}
 .rd-player iframe{width:100%;height:100%;border:0}
+.rd-player.rd-need{box-shadow:0 0 0 6px #ffb347;border-color:#ff8a3d}
 .rd-note{font-size:15px;color:var(--muted);text-align:center;line-height:1.4}
 .rd-big{font-size:28px;width:250px}
 .tap-btn{font-size:34px;padding:28px 30px;width:100%;max-width:520px}
@@ -462,11 +463,15 @@ function readPage(id){speechSynthesis&&speechSynthesis.cancel&&speechSynthesis.c
  const mark=i=>{if(i===cur)return;cur=i;btns.forEach((b,j)=>b.classList.toggle("on",j===i));wrap.querySelectorAll(".rd-st").forEach(x=>x.classList.toggle("on",i>=0&&x.contains(btns[i])));if(i>=0)btns[i].scrollIntoView({block:"nearest",behavior:"smooth"});};
  const lineAt=t=>{let i=-1;for(let j=0;j<starts.length;j++)if(t>=starts[j]-0.05)i=j;return i;};
  const ready=(async()=>{for(let n=0;n<10&&!dur;n++){await new Promise(r=>setTimeout(r,500));dur=await V.get("getDuration");}starts=readTiming(id,dur||30);V.listen("playProgress");V.listen("timeupdate");V.listen("finish");V.listen("ended");})();
- V.onEvent((ev,d)=>{if(!starts)return;if((ev==="timeupdate"||ev==="playProgress")&&d&&d.seconds!=null){const t=d.seconds;if(stopAt!==null&&t>=stopAt){V.post("pause");stopAt=null;}mark(lineAt(t));}if(ev==="ended"||ev==="finish"){mark(-1);stopAt=null;}});
- wrap.querySelector("#pa").onclick=async()=>{await ready;stopAt=null;V.post("setCurrentTime",0);V.post("play");};
+ V.onEvent((ev,d)=>{if(!starts)return;if((ev==="timeupdate"||ev==="playProgress")&&d&&d.seconds!=null){wrap.querySelector(".rd-player").classList.remove("rd-need");const t=d.seconds;if(stopAt!==null&&t>=stopAt){V.post("pause");stopAt=null;}mark(lineAt(t));}if(ev==="ended"||ev==="finish"){mark(-1);stopAt=null;}});
+ const pl=wrap.querySelector(".rd-player"),nt=wrap.querySelector(".rd-note");
+ const play=async from=>{V.post("setMuted",false);V.post("setVolume",1);V.post("setCurrentTime",from);V.post("play");
+  setTimeout(async()=>{const p=await V.get("getPaused");if(p){pl.classList.add("rd-need");nt.innerHTML="<b style='color:#d9480f;font-size:18px'>請先點一下左邊黑框裡的 ▶ 開啟聲音，<br>之後就可以直接按播放了。</b>";}else{pl.classList.remove("rd-need");}},1300);};
+ V.onEvent2=null;
+ wrap.querySelector("#pa").onclick=async()=>{await ready;stopAt=null;play(0);};
  wrap.querySelector("#ps").onclick=()=>{stopAt=null;V.post("pause");};
- btns.forEach((b,i)=>b.onclick=async()=>{await ready;stopAt=i+1<starts.length?starts[i+1]-0.05:null;V.post("setCurrentTime",Math.max(0,starts[i]-0.1));V.post("play");mark(i);});
- wrap.querySelectorAll(".rd-st").forEach(stEl=>{const ls=[...stEl.querySelectorAll(".rd-line")].map(b=>+b.dataset.i);const pe=stEl.querySelector(".rd-pics");if(!pe||!ls.length)return;pe.style.cursor="pointer";pe.onclick=async()=>{await ready;const a0=ls[0],a1=ls[ls.length-1];stopAt=a1+1<starts.length?starts[a1+1]-0.05:null;V.post("setCurrentTime",Math.max(0,starts[a0]-0.1));V.post("play");mark(a0);};});
+ btns.forEach((b,i)=>b.onclick=async()=>{await ready;stopAt=i+1<starts.length?starts[i+1]-0.05:null;play(Math.max(0,starts[i]-0.1));mark(i);});
+ wrap.querySelectorAll(".rd-st").forEach(stEl=>{const ls=[...stEl.querySelectorAll(".rd-line")].map(b=>+b.dataset.i);const pe=stEl.querySelector(".rd-pics");if(!pe||!ls.length)return;pe.style.cursor="pointer";pe.onclick=async()=>{await ready;const a0=ls[0],a1=ls[ls.length-1];stopAt=a1+1<starts.length?starts[a1+1]-0.05:null;play(Math.max(0,starts[a0]-0.1));mark(a0);};});
  top.querySelector("#bk").onclick=()=>{V.post("pause");V.destroy();studentHome();};
  wrap.querySelector("#cal").onclick=async()=>{await ready;calibrate(id,V,lines,()=>{V.destroy();readPage(id);});};}
 function calibrate(id,V,lines,done){
