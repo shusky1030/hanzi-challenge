@@ -162,6 +162,13 @@ body:before{content:"";position:fixed;inset:0;pointer-events:none;z-index:-1;bac
 .rd-pics{display:flex;flex-direction:column;gap:8px;flex:0 0 auto}
 .rd-pics img{width:min(30vw,250px);height:min(30vw,250px);object-fit:contain;border-radius:18px;background:#fff;border:2px solid var(--line)}
 .rd-lines{flex:1;min-width:0}
+.rd-row{display:flex;align-items:center;gap:6px}
+.rd-row .rd-line{flex:1}
+.rd-mic{flex:0 0 auto;width:52px;height:52px;border-radius:50%;border:2px solid var(--line);background:#fff;font-size:24px}
+.rd-mic.on{background:#ffe3d1;border-color:#ff8a3d}
+.rd-rec{position:fixed;left:50%;bottom:18px;transform:translateX(-50%);z-index:50;background:#fff;border:3px solid #ff8a3d;border-radius:28px;padding:14px 22px;box-shadow:0 10px 30px rgba(47,53,80,.2);display:flex;align-items:center;gap:16px;min-width:min(92vw,520px)}
+.rd-rec .msg{font-size:28px;font-weight:800;flex:1}
+.rd-rec .ring{width:64px;height:64px}
 .rd-line{display:block;width:100%;text-align:left;font-family:"BiauKai","DFKai-SB","Kaiti TC","STKaiti","標楷體",serif;font-size:clamp(30px,4.2vw,42px);line-height:1.5;letter-spacing:4px;padding:4px 14px;border-radius:16px;border:none;background:transparent;color:var(--ink);transition:background .2s}
 .rd-line.on{background:#fff1a8;box-shadow:0 0 0 3px #ffd34d inset}
 .rd-side{display:flex;flex-direction:column;gap:14px;align-items:center;width:270px;position:sticky;top:10px}
@@ -450,10 +457,10 @@ function readPage(id){speechSynthesis&&speechSynthesis.cancel&&speechSynthesis.c
  const T=READ_TEXT[id];const LI=LESSONS.findIndex(x=>x.id===id);const [C1,C2]=LCOL[(LI<0?0:LI)%LCOL.length];const lines=T.st.flat();
  const top=h(`<div class="top"><button class="btn small" id="bk">⬅ 回到這一關</button><h1><span style="background:${C1};color:#fff;border-radius:999px;padding:2px 14px;font-size:20px;margin-right:10px;vertical-align:middle">第 ${LI+1} 關</span>📖 課文唸讀</h1></div>`);
  app.appendChild(top);
- let k=0;const PS=READ_IMGS[id]||[];const textHTML=T.st.map((stz,si)=>`<div class="rd-st"><div class="rd-pics">${PS[si]?`<img src="${PS[si]}" alt="">`:""}</div><div class="rd-lines">${stz.map(l=>`<button class="rd-line" data-i="${k++}">${esc(l)}</button>`).join("")}</div></div>`).join("");
- const wrap=h(`<div class="rd-wrap" style="--c:${C1}"><div class="rd-side"><button class="btn primary rd-big" id="pa">▶ 播放全文</button><button class="btn rd-big" id="ps">⏸ 暫停</button>
+ let k=0;const PS=READ_IMGS[id]||[];const textHTML=T.st.map((stz,si)=>`<div class="rd-st"><div class="rd-pics">${PS[si]?`<img src="${PS[si]}" alt="">`:""}</div><div class="rd-lines">${stz.map(l=>{const i=k++;return `<div class="rd-row"><button class="rd-line" data-i="${i}">${esc(l)}</button><button class="rd-mic" data-i="${i}" title="跟著唸這一句">🎤</button></div>`;}).join("")}</div></div>`).join("");
+ const wrap=h(`<div class="rd-wrap" style="--c:${C1}"><div class="rd-side"><button class="btn primary rd-big" id="pa">▶ 播放全文</button><button class="btn rd-big" id="ps">⏸ 暫停</button><button class="btn warm rd-big" id="fl">🎤 跟著唸</button><button class="btn small" id="myrec">📼 我的跟讀錄音</button>
   <div class="rd-player"><iframe id="vf" src="https://player.vimeo.com/video/${READ_AUDIO[id]}&title=0&byline=0&portrait=0&playsinline=1" allow="autoplay; fullscreen" title="課文朗讀"></iframe></div>
-  <div class="rd-note">點一句課文，就只唸那一句；<br>點圖片，就唸那一段。<br>如果按了沒有聲音，請先點一下上面黑框裡的 ▶。</div>
+  <div class="rd-note">點一句課文，就只唸那一句；<br>點圖片，就唸那一段；<br>按 🎤 先聽康軒唸，再換孩子跟著唸、錄音。<br>如果按了沒有聲音，請先點一下上面黑框裡的 ▶。</div>
   <div class="rd-note" style="font-size:13px">課文朗讀音檔：康軒文教</div>
   <button class="btn small" id="cal" style="opacity:.5;box-shadow:none">⏱ 老師對時</button></div><div class="rd-text" style="background:linear-gradient(180deg,${C2},#fff 30%)"><div class="rd-title">${esc(T.title)}</div>${textHTML}</div>
   </div>`);
@@ -468,12 +475,58 @@ function readPage(id){speechSynthesis&&speechSynthesis.cancel&&speechSynthesis.c
  const play=async from=>{V.post("setMuted",false);V.post("setVolume",1);V.post("setCurrentTime",from);V.post("play");
   setTimeout(async()=>{const p=await V.get("getPaused");if(p){pl.classList.add("rd-need");nt.innerHTML="<b style='color:#d9480f;font-size:18px'>請先點一下左邊黑框裡的 ▶ 開啟聲音，<br>之後就可以直接按播放了。</b>";}else{pl.classList.remove("rd-need");}},1300);};
  V.onEvent2=null;
+ const lineEnd=i=>i+1<starts.length?starts[i+1]:(dur||starts[i]+4);
+ let follow=null;
+ const panel=()=>{let p=document.querySelector(".rd-rec");if(!p){p=h(`<div class="rd-rec"><svg class="ring" viewBox="0 0 100 100"><circle cx="50" cy="50" r="42" fill="none" stroke="#eae3d3" stroke-width="10"/><circle id="rcd" cx="50" cy="50" r="42" fill="none" stroke="#ff8a3d" stroke-width="10" stroke-linecap="round" stroke-dasharray="263.9" stroke-dashoffset="263.9" transform="rotate(-90 50 50)"/></svg><div class="msg"></div><div class="stars"></div><button class="btn small" id="rstop">停止</button></div>`);document.body.appendChild(p);p.querySelector("#rstop").onclick=()=>{if(follow)follow.cancel=true;V.post("pause");p.remove();};}return p;};
+ const waitPaused=async ms=>{const t0=Date.now();await wait(600);while(Date.now()-t0<ms){const p=await V.get("getPaused");if(p)return;await wait(300);}V.post("pause");};
+ async function followLine(i,f){const p=panel();const msg=p.querySelector(".msg"),rcd=p.querySelector("#rcd"),stz=p.querySelector(".stars");stz.innerHTML="";
+  msg.textContent="🔊 先聽一聽";rcd.setAttribute("stroke-dashoffset","263.9");mark(i);
+  const d=Math.max(1.2,lineEnd(i)-starts[i]);stopAt=lineEnd(i)-0.05;play(Math.max(0,starts[i]-0.1));await waitPaused((d+3)*1000);if(f.cancel)return;
+  let ctl;try{ctl=await startRecording();}catch(e){msg.textContent="沒辦法使用麥克風";return;}
+  msg.textContent="🎤 換你說";const T=Math.max(3,d*1.6+1.2);const t0=Date.now();
+  await new Promise(r=>{const tm=setInterval(()=>{const x=(Date.now()-t0)/1000/T;rcd.setAttribute("stroke-dashoffset",(263.9*(1-Math.min(1,x))).toFixed(1));if(x>=1||f.cancel){clearInterval(tm);r();}},100);});
+  const res=await ctl.stop();if(f.cancel)return;
+  const sc=scoreSpeech(lines[i],res.texts||[]);const nC=lines[i].replace(/[，。！？、\s]/g,"").length;const va=await analyzeVoice(res.blob,nC,d);
+  const n=va&&va.spoke===false?1:sc===null?2:sc>=75?3:sc>=40?2:1;
+  stz.innerHTML=starsHTML(n);msg.textContent=n>=3?"說得真好！":n===2?"很棒！":"很棒！";tone(n>=2?"good":"");
+  const st=CUR;st.readRecs=st.readRecs||[];const rid="rd"+Date.now().toString(36);
+  st.readRecs.push({id:rid,lid:id,i,d:today(),t:lines[i],heard:res.heard||"",sc,va});
+  const mine=st.readRecs.filter(x=>x.lid===id);if(mine.length>40){const old=mine[0];st.readRecs.splice(st.readRecs.indexOf(old),1);recPut(old.id,null);}
+  save();recPut(rid,res.blob);
+  const au=new Audio(URL.createObjectURL(res.blob));await new Promise(r=>{au.onended=r;au.onerror=r;au.play().catch(r);setTimeout(r,(T+2)*1000);});await wait(500);}
+ const runFollow=async from=>{if(!MIC_OK){toast("錄音要在 GitHub 網站上，用 Safari 或 Chrome 打開才能使用");return;}
+  if(follow)follow.cancel=true;await ready;const f={cancel:false};follow=f;
+  const to=from===undefined?starts.length-1:from;for(let i=from===undefined?0:from;i<=to&&!f.cancel;i++){wrap.querySelectorAll(".rd-mic").forEach((b,j)=>b.classList.toggle("on",j===i));await followLine(i,f);}
+  wrap.querySelectorAll(".rd-mic").forEach(b=>b.classList.remove("on"));if(!f.cancel){const p=document.querySelector(".rd-rec");if(p){p.querySelector(".msg").textContent="🎉 唸完了！";setTimeout(()=>p.remove(),2500);}}follow=null;};
+ wrap.querySelector("#fl").onclick=()=>runFollow();
+ wrap.querySelectorAll(".rd-mic").forEach(b=>b.onclick=()=>runFollow(+b.dataset.i));
+ wrap.querySelector("#myrec").onclick=()=>showReadRecs(id);
  wrap.querySelector("#pa").onclick=async()=>{await ready;stopAt=null;play(0);};
  wrap.querySelector("#ps").onclick=()=>{stopAt=null;V.post("pause");};
  btns.forEach((b,i)=>b.onclick=async()=>{await ready;stopAt=i+1<starts.length?starts[i+1]-0.05:null;play(Math.max(0,starts[i]-0.1));mark(i);});
  wrap.querySelectorAll(".rd-st").forEach(stEl=>{const ls=[...stEl.querySelectorAll(".rd-line")].map(b=>+b.dataset.i);const pe=stEl.querySelector(".rd-pics");if(!pe||!ls.length)return;pe.style.cursor="pointer";pe.onclick=async()=>{await ready;const a0=ls[0],a1=ls[ls.length-1];stopAt=a1+1<starts.length?starts[a1+1]-0.05:null;play(Math.max(0,starts[a0]-0.1));mark(a0);};});
- top.querySelector("#bk").onclick=()=>{V.post("pause");V.destroy();studentHome();};
+ top.querySelector("#bk").onclick=()=>{if(follow)follow.cancel=true;const p=document.querySelector(".rd-rec");if(p)p.remove();V.post("pause");V.destroy();studentHome();};
  wrap.querySelector("#cal").onclick=async()=>{await ready;calibrate(id,V,lines,()=>{V.destroy();readPage(id);});};}
+async function analyzeVoice(blob,nChars,refSec){try{const AC=window.AudioContext||window.webkitAudioContext;if(!AC)return null;const ac=new AC();
+ const buf=await new Promise((res,rej)=>{blob.arrayBuffer().then(ab=>ac.decodeAudioData(ab,res,rej)).catch(rej);});
+ const d=buf.getChannelData(0),sr=buf.sampleRate,fl=Math.round(sr*0.02),rms=[];
+ for(let i=0;i+fl<=d.length;i+=fl){let s=0;for(let j=i;j<i+fl;j++)s+=d[j]*d[j];rms.push(Math.sqrt(s/fl));}
+ try{ac.close();}catch(e){}
+ if(!rms.length)return null;const sorted=rms.slice().sort((a,b)=>a-b);const noise=sorted[Math.floor(sorted.length*0.15)]||0;const peak=sorted[Math.floor(sorted.length*0.97)]||0;
+ const th=Math.max(0.012,noise*2.5,peak*0.18);const on=rms.map(v=>v>th);
+ let first=on.indexOf(true),last=on.lastIndexOf(true);if(first<0)return {spoke:false};
+ let pauses=0,gap=0;for(let i=first;i<=last;i++){if(on[i]){if(gap>=15)pauses++;gap=0;}else gap++;}
+ const span=(last-first+1)*0.02;const lat=first*0.02;const rate=nChars/Math.max(0.3,span);const refRate=refSec?nChars/refSec:null;
+ const loud=Math.round(Math.min(100,peak/0.3*100));
+ return {spoke:true,lat:+lat.toFixed(1),span:+span.toFixed(1),rate:+rate.toFixed(1),ref:refRate?+refRate.toFixed(1):null,pauses,loud};}catch(e){return null;}}
+function voiceText(a){if(!a)return "–";if(!a.spoke)return "沒有聽到聲音";
+ const sp=a.ref?(a.rate>a.ref*1.35?"偏快":a.rate<a.ref*0.65?"偏慢":"適中"):"";
+ return `開口 ${a.lat} 秒・唸 ${a.span} 秒・每秒 ${a.rate} 字${a.ref?`（康軒 ${a.ref}，${sp}）`:""}・停頓 ${a.pauses} 次・音量 ${a.loud<25?"小":a.loud<60?"中":"大"}`;}
+function showReadRecs(lid){const st=CUR;const list=(st.readRecs||[]).filter(x=>x.lid===lid).slice().reverse();
+ const m=h(`<div class="modal-bg"><div class="modal" style="max-width:760px;max-height:90vh;overflow:auto"><div style="display:flex;align-items:center;gap:12px"><b style="font-size:22px;flex:1">📼 ${esc(READ_TEXT[lid].title)} 跟讀錄音</b><button class="btn small primary" id="x">關閉</button></div><div class="note" style="margin:6px 0 10px">「字正確率」是 iPad 語音辨識比對課文字的參考值（同音字算對）；「開口」是錄音開始到出聲的秒數，「速度」和康軒朗讀比較，「停頓」是句中超過 0.3 秒的停頓。這些都在 iPad 上計算，不是咬字或聲調評分。孩子畫面只顯示星星，錄音只存在這台 iPad。</div>${list.length?`<table><thead><tr><th>日期</th><th>句子</th><th>辨識到</th><th>字正確率</th><th>開口、速度、停頓、音量</th><th>錄音</th></tr></thead><tbody></tbody></table>`:`<div style="font-size:20px;padding:20px;text-align:center">還沒有錄音</div>`}</div></div>`);
+ const tb=m.querySelector("tbody");if(tb)list.forEach(x=>{const tr=h(`<tr><td>${esc(x.d)}</td><td>${esc(x.t)}</td><td>${esc(x.heard||"（沒有辨識到）")}</td><td>${x.sc===null||x.sc===undefined?"–":x.sc+"%"}</td><td style="font-size:14px">${esc(voiceText(x.va))}</td><td><button class="btn small">▶ 播放</button></td></tr>`);
+  tr.querySelector("button").onclick=async()=>{const b=await recGet(x.id);if(!b){toast("找不到這段錄音");return;}const au=new Audio(URL.createObjectURL(b));au.play().catch(()=>{});};tb.appendChild(tr);});
+ document.body.appendChild(m);m.querySelector("#x").onclick=()=>m.remove();m.onclick=e=>{if(e.target===m)m.remove();};}
 function calibrate(id,V,lines,done){
  const m=h(`<div class="modal-bg"><div class="modal" style="text-align:center;max-width:620px"><div style="font-size:26px;font-weight:800">⏱ 老師對時</div>
   <div class="inst" style="font-size:19px;margin:8px 0">按「開始」後會從頭播放。<b>聽到每一句開始唸時</b>，就按一下大按鈕。</div>
